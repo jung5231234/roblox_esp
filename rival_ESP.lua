@@ -1,5 +1,5 @@
--- language: Lua, file: rivals_smith_v12.lua, target: Roblox Rivals, executor: Xeno
--- ESP + 에임봇(J 토글, FOV 5000) + Fly(L, Shift/Ctrl) + K 면제
+-- language: Lua, file: rivals_smith_v13.lua, target: Roblox Rivals, executor: Xeno
+-- ESP + 에임봇(J) + Fly(L, Shift/Ctrl) + NoClip(N) + K 면제
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -15,6 +15,7 @@ local Cfg = {
     aim_on = true, aim_auto = true, aim_fov = 2000, aim_smooth = 2.0, aim_pred = true,
     aim_team = true, aim_wall = true, aim_part = "Head",
     fly_on = false, fly_speed = 60, fly_key = Enum.KeyCode.L,
+    noclip_on = false, noclip_key = Enum.KeyCode.N,
     aim_toggle_key = Enum.KeyCode.J,
     exempt_key = Enum.KeyCode.K,
     team_threshold = 45,
@@ -245,6 +246,46 @@ local function updateFly()
     alignOri.CFrame = Camera.CFrame
 end
 
+-- ===== NoClip =====
+local origCanCollide = {} -- [part] = 원래 값
+
+local function applyNoClip(on)
+    local char = LP.Character
+    if not char then return end
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            if on then
+                if origCanCollide[part] == nil then
+                    origCanCollide[part] = part.CanCollide
+                end
+                part.CanCollide = false
+            else
+                if origCanCollide[part] ~= nil then
+                    part.CanCollide = origCanCollide[part]
+                    origCanCollide[part] = nil
+                end
+            end
+        end
+    end
+end
+
+local function updateNoClip()
+    if not Cfg.noclip_on then return end
+    local char = LP.Character
+    if not char then return end
+    -- 매 프레임 새로 생긴 파트까지 커버
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            if part.CanCollide then
+                if origCanCollide[part] == nil then
+                    origCanCollide[part] = true
+                end
+                part.CanCollide = false
+            end
+        end
+    end
+end
+
 -- ===== 키 토글 =====
 UIS.InputBegan:Connect(function(input, processed)
     if processed then return end
@@ -253,6 +294,9 @@ UIS.InputBegan:Connect(function(input, processed)
         if Cfg.fly_on then startFly() else stopFly() end
     elseif input.KeyCode == Cfg.aim_toggle_key then
         Cfg.aim_on = not Cfg.aim_on
+    elseif input.KeyCode == Cfg.noclip_key then
+        Cfg.noclip_on = not Cfg.noclip_on
+        applyNoClip(Cfg.noclip_on)
     elseif input.KeyCode == Cfg.exempt_key then
         local part, plr = findTarget()
         if plr then
@@ -263,8 +307,10 @@ end)
 
 LP.CharacterAdded:Connect(function()
     stopFly()
+    origCanCollide = {}
     task.wait(0.5)
     recordSpawns()
+    if Cfg.noclip_on then applyNoClip(true) end
 end)
 
 -- ===== FOV 서클 =====
@@ -285,7 +331,7 @@ gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = CoreGui
 
 local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 280, 0, 600)
+main.Size = UDim2.new(0, 280, 0, 640)
 main.Position = UDim2.new(0, 20, 0, 80)
 main.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
 main.BorderSizePixel = 0
@@ -489,11 +535,18 @@ toggle("플라이 (L)", function() return Cfg.fly_on end, function(v)
 end)
 slider("플라이 속도", 10, 300, function() return Cfg.fly_speed end, function(v) Cfg.fly_speed = v end, true)
 
+section("NOCLIP (N 토글)")
+toggle("노클립 (N)", function() return Cfg.noclip_on end, function(v)
+    Cfg.noclip_on = v
+    applyNoClip(v)
+end)
+
 -- ===== 루프 =====
 RunService.RenderStepped:Connect(function()
     updateESP()
     aimStep()
     updateFly()
+    updateNoClip()
     local c = Camera.ViewportSize / 2
     fovCircle.Position = UDim2.new(0, c.X, 0, c.Y)
 end)
@@ -511,4 +564,4 @@ end)
 task.wait(1)
 recordSpawns()
 
-print("[SMITH] v12 loaded — J aim toggle, FOV max 5000")
+print("[SMITH] v13 loaded — NoClip (N) added")
